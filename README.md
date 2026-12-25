@@ -7,62 +7,55 @@ A modular backend for a Telegram cryptocurrency price alert platform.
 - Telegram watchlist management
 - Separate API and worker processes
 - Redis runtime state and BullMQ queues
-
 ## Technology in Action
 
-### NestJS — Product REST API
+### NestJS — Health Endpoint
 
-Excerpt from the product controller.
+Excerpt from the health controller.
 
 ```typescript
-@Controller({ path: 'catalog', version: '1' })
-export class ProductsController {
-  constructor(
-    private readonly productsService: ProductsService,
-  ) {}
+@Controller('health')
+export class HealthController {
+  constructor(private readonly healthService: HealthService) {}
 
-  @Get('products/:productId')
-  @PermissionsRequired(PERMISSION_CODES.CATALOG_PRODUCTS_READ)
-  getProduct(
-    @Param('productId', ParseUUIDPipe) productId: string,
-  ) {
-    return this.productsService.getProduct(productId);
+  @Get('live')
+  live(): { status: 'ok' } {
+    return { status: 'ok' };
+  }
+
+  @Get('ready')
+  async ready(): Promise<{ status: 'ok'; checks: Record<string, 'ok'> }> {
+    const result = await this.healthService.checkReadiness();
+    if (!result.ok) throw new ServiceUnavailableException(result);
+    return { status: 'ok', checks: result.checks };
   }
 }
 ```
 
-### Next.js & React — Storefront
+### Binance API — Market Data
 
-The storefront uses Next.js routing and React components to display products.
+Excerpt from the market price provider.
 
-```tsx
-import Link from 'next/link';
+```typescript
+const query = new URLSearchParams({ symbol: requestedSymbol });
+const endpoint =
+  `${this.config.binanceRestUrl.replace(/\/+$/, '')}` +
+  `${BINANCE_CURRENT_PRICE_PATH}?${query.toString()}`;
 
-export function ProductLink({
-  slug,
-  title,
-  locale,
-}: {
-  slug: string;
-  title: string;
-  locale: string;
-}) {
-  return (
-    <Link href={`/${locale}/products/${encodeURIComponent(slug)}`}>
-      {title}
-    </Link>
-  );
-}
+const response = await fetch(endpoint, {
+  headers: { accept: 'application/json' },
+  signal: AbortSignal.timeout(BINANCE_REQUEST_TIMEOUT_MS),
+});
 ```
 
 ### Stack Overview
-- Next.js / React — Storefront and admin interface
-- NestJS — REST API and domain modules
-- Prisma / PostgreSQL — Data access and persistence
-- Tailwind CSS — Interface styling
-- Docker — Containerized services
+- NestJS — API and worker modules
+- BullMQ / Redis — Job queues and runtime state
+- PostgreSQL / Prisma — Persistent data
+- Binance REST / WebSocket — Market data
+- Docker — Local service orchestration
 
-The React example is a simplified adaptation of the storefront component.
+These excerpts are provided for portfolio review. The full source remains private.
 
 ## Status
 In development. Market alert orchestration is on the roadmap.
